@@ -1,0 +1,6 @@
+{
+  "name": "CareerPilot AI",
+  "description": "CareerPilot AI — Your Personal AI Career Operating System. Unified career discovery, personalized skill-gap analysis, dynamic roadmaps, project builder, opportunity radar, and Gemini-powered AI Career Agent.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

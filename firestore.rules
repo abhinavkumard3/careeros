@@ -1,0 +1,283 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Reusable Security Primitives ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isParentUserValid(userId) {
+      return (
+        exists(/databases/$(database)/documents/users/$(userId)) &&
+        get(/databases/$(database)/documents/users/$(userId)).data.ownerId == request.auth.uid
+      ) || (
+        existsAfter(/databases/$(database)/documents/users/$(userId)) &&
+        getAfter(/databases/$(database)/documents/users/$(userId)).data.ownerId == request.auth.uid
+      );
+    }
+
+    function isStringBounded(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isMapListBounded(arr, maxLen) {
+      return arr is list && arr.size() <= maxLen && (arr.size() == 0 || arr[0] is map);
+    }
+
+    function isStringListBounded(arr, maxLen) {
+      return arr is list && arr.size() <= maxLen && (arr.size() == 0 || arr[0] is string);
+    }
+
+    // --- Validation Blueprints ---
+    function isValidUserAccount(data, userId) {
+      return data.keys().hasAll([
+        'ownerId',
+        'email',
+        'name',
+        'hasCompletedOnboarding',
+        'careerGoal',
+        'educationLevel',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'ownerId',
+        'email',
+        'name',
+        'hasCompletedOnboarding',
+        'careerGoal',
+        'educationLevel',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      isValidId(data.ownerId) &&
+      data.ownerId == userId &&
+      data.ownerId == request.auth.uid &&
+      isStringBounded(data.email, 0, 160) &&
+      isStringBounded(data.name, 1, 100) &&
+      data.hasCompletedOnboarding is bool &&
+      isStringBounded(data.careerGoal, 0, 120) &&
+      isStringBounded(data.educationLevel, 1, 60) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidStudentWorkspace(data, userId, workspaceId) {
+      return data.keys().hasAll([
+        'ownerId',
+        'workspaceId',
+        'hasCompletedOnboarding',
+        'dataVersion',
+        'profile',
+        'academics',
+        'coding',
+        'skills',
+        'roadmap',
+        'dailyTasks',
+        'weeklyGoals',
+        'dailyCoachNote',
+        'projects',
+        'achievements',
+        'opportunities',
+        'applications',
+        'weeklyLogs',
+        'streakDays',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'ownerId',
+        'workspaceId',
+        'hasCompletedOnboarding',
+        'dataVersion',
+        'profile',
+        'academics',
+        'coding',
+        'skills',
+        'roadmap',
+        'dailyTasks',
+        'weeklyGoals',
+        'dailyCoachNote',
+        'projects',
+        'achievements',
+        'opportunities',
+        'applications',
+        'weeklyLogs',
+        'streakDays',
+        'performanceAnalysis',
+        'weeklyReview',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      isValidId(data.ownerId) &&
+      data.ownerId == userId &&
+      data.ownerId == request.auth.uid &&
+      isValidId(data.workspaceId) &&
+      data.workspaceId == workspaceId &&
+      data.hasCompletedOnboarding is bool &&
+      data.dataVersion is number &&
+      data.dataVersion >= 1 &&
+      data.dataVersion <= 1000000 &&
+      data.profile is map &&
+      data.profile.keys().size() <= 60 &&
+      data.academics is map &&
+      data.academics.keys().size() <= 20 &&
+      data.coding is map &&
+      data.coding.keys().size() <= 30 &&
+      isMapListBounded(data.skills, 100) &&
+      isMapListBounded(data.roadmap, 12) &&
+      isMapListBounded(data.dailyTasks, 100) &&
+      isMapListBounded(data.weeklyGoals, 50) &&
+      isStringBounded(data.dailyCoachNote, 0, 1000) &&
+      isMapListBounded(data.projects, 100) &&
+      isMapListBounded(data.achievements, 100) &&
+      isMapListBounded(data.opportunities, 100) &&
+      isMapListBounded(data.applications, 150) &&
+      isMapListBounded(data.weeklyLogs, 14) &&
+      data.streakDays is number &&
+      data.streakDays >= 0 &&
+      data.streakDays <= 36500 &&
+      (!('performanceAnalysis' in data) || data.performanceAnalysis == null || data.performanceAnalysis is map) &&
+      (!('weeklyReview' in data) || data.weeklyReview == null || data.weeklyReview is map) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidAgentChatMessage(data, userId) {
+      return data.keys().hasAll([
+        'ownerId',
+        'role',
+        'content',
+        'timestamp',
+        'createdAt'
+      ]) &&
+      data.keys().hasOnly([
+        'ownerId',
+        'role',
+        'content',
+        'suggestedNextActions',
+        'recommendedModule',
+        'timestamp',
+        'createdAt'
+      ]) &&
+      isValidId(data.ownerId) &&
+      data.ownerId == userId &&
+      data.ownerId == request.auth.uid &&
+      data.role in ['user', 'assistant'] &&
+      isStringBounded(data.content, 1, 8000) &&
+      (!('suggestedNextActions' in data) || isStringListBounded(data.suggestedNextActions, 10)) &&
+      (!('recommendedModule' in data) || isStringBounded(data.recommendedModule, 1, 40)) &&
+      isStringBounded(data.timestamp, 1, 64) &&
+      data.createdAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId) &&
+        isOwner(userId) &&
+        isValidUserAccount(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(userId) &&
+        isOwner(userId) &&
+        isValidUserAccount(incoming(), userId) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'email',
+          'name',
+          'hasCompletedOnboarding',
+          'careerGoal',
+          'educationLevel',
+          'updatedAt'
+        ]);
+      allow delete: if isValidId(userId) && isOwner(userId);
+
+      match /workspaces/{workspaceId} {
+        allow get: if isValidId(userId) && isValidId(workspaceId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId) &&
+          isValidId(workspaceId) &&
+          isOwner(userId) &&
+          isValidStudentWorkspace(incoming(), userId, workspaceId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          isParentUserValid(userId);
+        allow update: if isValidId(userId) &&
+          isValidId(workspaceId) &&
+          isOwner(userId) &&
+          isValidStudentWorkspace(incoming(), userId, workspaceId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().workspaceId == existing().workspaceId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'hasCompletedOnboarding',
+            'dataVersion',
+            'profile',
+            'academics',
+            'coding',
+            'skills',
+            'roadmap',
+            'dailyTasks',
+            'weeklyGoals',
+            'dailyCoachNote',
+            'projects',
+            'achievements',
+            'opportunities',
+            'applications',
+            'weeklyLogs',
+            'streakDays',
+            'performanceAnalysis',
+            'weeklyReview',
+            'updatedAt'
+          ]) &&
+          isParentUserValid(userId);
+        allow delete: if isValidId(userId) && isValidId(workspaceId) && isOwner(userId);
+      }
+
+      match /agentMessages/{messageId} {
+        allow get: if isValidId(userId) && isValidId(messageId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId) &&
+          isValidId(messageId) &&
+          isOwner(userId) &&
+          isValidAgentChatMessage(incoming(), userId) &&
+          incoming().createdAt == request.time &&
+          isParentUserValid(userId);
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(messageId) && isOwner(userId);
+      }
+    }
+  }
+}

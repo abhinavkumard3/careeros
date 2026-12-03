@@ -1,0 +1,233 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Private authenticated student identity record isolated by owner UID.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the student owner."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 160,
+          "description": "Verified account email address."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Student display name."
+        },
+        "hasCompletedOnboarding": {
+          "type": "boolean",
+          "description": "Whether mandatory onboarding has been completed."
+        },
+        "careerGoal": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Primary career goal selected by the student."
+        },
+        "educationLevel": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "Current education level."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": [
+        "ownerId",
+        "email",
+        "name",
+        "hasCompletedOnboarding",
+        "careerGoal",
+        "educationLevel",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "StudentWorkspace": {
+      "title": "StudentWorkspace",
+      "description": "Complete personalized CareerOS workspace for an authenticated student.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "workspaceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "hasCompletedOnboarding": {
+          "type": "boolean"
+        },
+        "dataVersion": {
+          "type": "number"
+        },
+        "profile": {
+          "type": "object"
+        },
+        "academics": {
+          "type": "object"
+        },
+        "coding": {
+          "type": "object"
+        },
+        "skills": {
+          "type": "array"
+        },
+        "roadmap": {
+          "type": "array"
+        },
+        "dailyTasks": {
+          "type": "array"
+        },
+        "weeklyGoals": {
+          "type": "array"
+        },
+        "dailyCoachNote": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "projects": {
+          "type": "array"
+        },
+        "achievements": {
+          "type": "array"
+        },
+        "opportunities": {
+          "type": "array"
+        },
+        "applications": {
+          "type": "array"
+        },
+        "weeklyLogs": {
+          "type": "array"
+        },
+        "streakDays": {
+          "type": "number"
+        },
+        "performanceAnalysis": {
+          "type": "object"
+        },
+        "weeklyReview": {
+          "type": "object"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "workspaceId",
+        "hasCompletedOnboarding",
+        "dataVersion",
+        "profile",
+        "academics",
+        "coding",
+        "skills",
+        "roadmap",
+        "dailyTasks",
+        "weeklyGoals",
+        "dailyCoachNote",
+        "projects",
+        "achievements",
+        "opportunities",
+        "applications",
+        "weeklyLogs",
+        "streakDays",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AgentChatMessage": {
+      "title": "AgentChatMessage",
+      "description": "Individual AI Career Assistant conversation message owned by a student.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "role": {
+          "type": "string",
+          "enum": ["user", "assistant"],
+          "maxLength": 20
+        },
+        "content": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8000
+        },
+        "suggestedNextActions": {
+          "type": "array"
+        },
+        "recommendedModule": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "timestamp": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "role",
+        "content",
+        "timestamp",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserAccount"
+      },
+      "description": "Private student identity document scoped strictly to the authenticated owner."
+    },
+    "/users/{userId}/workspaces/{workspaceId}": {
+      "schema": {
+        "$ref": "#/entities/StudentWorkspace"
+      },
+      "description": "Student personalized CareerOS workspace synchronized across sessions and devices."
+    },
+    "/users/{userId}/agentMessages/{messageId}": {
+      "schema": {
+        "$ref": "#/entities/AgentChatMessage"
+      },
+      "description": "Private AI Career Assistant conversation history for the student."
+    }
+  }
+}
