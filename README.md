@@ -2,138 +2,143 @@
 
 **Tagline:** Your Future. Your Skills. Your Roadmap.
 
-CareerPilot AI is a unified, AI-powered Career Operating System built with React, TypeScript, Tailwind CSS, Express, and the `@google/genai` SDK (`gemini-4-hydrogen`). It guides students—from Class 10 and diploma programs through BTech undergraduates and fresh graduates—from career discovery and skill-gap diagnostics to daily execution, project creation, opportunity radar, mock interview readiness, and weekly AI reviews.
+CareerPilot AI is a personalized, AI-powered Student Performance and Career Operating System built with React, TypeScript, Tailwind CSS, Express, Firebase Auth/Firestore, and the `@google/genai` SDK (`gemini-4-hydrogen`). It guides students—from Class 10 and intermediate/diploma programs through undergraduate students and fresh graduates—from structured self-discovery and skill-gap diagnostics to dynamic 6-phase roadmaps, daily learning execution, coding & academic progress tracking, and evidence-grounded AI career guidance.
 
 ---
 
-## 1. Architecture Overview
+## 1. How CareerPilot AI Solves CareerOS
 
-CareerPilot AI separates presentation, business logic, API services, persistence, and server-side AI orchestration:
+CareerPilot AI directly implements the four core CareerOS building blocks in an end-to-end connected loop:
+
+1. **Discover** — Understands each individual student through a mandatory 9-step personal onboarding (education level, branch/year, academic background, coding stats, skills & proficiencies, projects, goals, learning preferences, and available hours). New student accounts start completely blank without fictional default marks or ratings.
+2. **Roadmap** — Maps missing and low-proficiency skills against the student's target role via `computeSkillGapAnalysis` and builds a tailored 6-phase progression roadmap (`Fundamentals` → `Core Technical Skills` → `Intermediate Development` → `Practical Projects` → `Portfolio Development` → `Internship & Placement Prep`) that updates skills as milestones complete.
+3. **Learn / Upskill** — Converts the student's roadmap and exact daily study budget into scheduled daily tasks, weekly goals, project blueprints, academic subject/SGPA tracking, and monthly coding velocity logs—computing **Previous vs Current** academic and coding trends strictly from recorded student data.
+4. **AI Career Agent** — Runs a context-aware Career Assistant, 10-section Personal AI Performance Analyser, Skill-Gap Advisor, Project Reviewer, and Weekly Review generator grounded directly in `buildCompactStudentContext(state)` with honest missing-data disclosure and staleness detection (`dataVersion`).
+
+**Connected Execution Flow:**
+`STUDENT PROFILE → CAREER DISCOVERY → SKILL-GAP ANALYSIS → PERSONALISED ROADMAP → LEARNING ACTIVITIES → PERFORMANCE TRACKING → UPDATED AI GUIDANCE`
+
+---
+
+## 2. Architecture Overview
 
 ```text
 /
-├── server.ts                    # Express server + Vite dev middleware + rate-limited /api/ai/* proxy routes
-├── metadata.json                # Application metadata & server-side Gemini capability declaration
-├── .env.example                 # Environment variable placeholders (no secrets)
-├── src/
-│   ├── App.tsx                  # Workspace shell, lazy-loaded routes, accessible landmarks & state orchestration
-│   ├── index.css                # Tailwind v4 styles, typography tokens, WCAG focus rings, reduced-motion rules
-│   ├── components/
-│   │   ├── OnboardingWizard.tsx # 5-step onboarding + 10-question AI career assessment
-│   │   ├── DashboardView.tsx    # Personalized KPIs, Daily AI Career Plan, charts & Quick Agent
-│   │   ├── AgentView.tsx        # Context-aware AI Career Agent connected to live OS telemetry
-│   │   ├── RoadmapView.tsx      # Dynamic multi-phase roadmap with milestone-to-skill sync
-│   │   ├── SkillsView.tsx       # Visual skill-gap analyzer & Gemini prioritization coach
-│   │   ├── ProjectsView.tsx     # AI project blueprints, GitHub tracking & "Improve My Project"
-│   │   ├── OpportunitiesView.tsx# Opportunity Radar (DEMO DATA tagged + manual verified entries)
-│   │   ├── IdentityView.tsx     # Resume, LinkedIn, GitHub, Portfolio & Gemini Mock Interview Lab
-│   │   ├── TrackerView.tsx      # 7-stage internship & job application pipeline + deadline reminders
-│   │   ├── ReviewView.tsx       # Progress-grounded AI Weekly Career Review
-│   │   ├── ScorecardView.tsx    # Official CareerOS 8-block / 10-dimension alignment scorecard
-│   │   ├── ProfileView.tsx      # Profile editor, privacy disclosure, session switch & data deletion
-│   │   ├── Charts.tsx           # Accessible SVG ReadinessRing, WeeklyLearningChart & SkillRadarChart
-│   │   └── ErrorBoundary.tsx    # React error boundary for graceful recovery
-│   ├── data/demoData.ts         # Clearly labeled Alex (1st Year BTech CSE) demonstration state
-│   ├── hooks/useDebounce.ts     # Debounced search input hook
-│   ├── services/
-│   │   ├── aiClient.ts          # Typed frontend fetch client communicating with /api/ai/*
-│   │   └── storageService.ts    # Sanitized workspace-scoped localStorage adapter (Firebase-ready)
-│   ├── types/career.ts          # Strict TypeScript domain contracts
-│   ├── utils/
-│   │   ├── careerActions.ts     # Pure interconnected state transitions across modules
-│   │   ├── careerMetrics.ts     # Readiness score, skill-gap matrix & minimized AI context builder
-│   │   └── security.ts          # Input validation, http/https URL sanitization, prototype-pollution guards
-│   └── tests/                   # Vitest unit, integration & security test suites
+├── server.ts                          # Express server + Vite dev middleware + rate-limited /api/ai/* & /api/github/verify routes
+├── server/
+│   └── validation.ts                  # Runtime schema validation, sanitization & normalization for all AI responses
+├── firestore.rules                    # Strict owner-only Firestore security rules (users/{uid}, workspaces, agentMessages)
+├── firebase-applet-config.json        # Firebase project configuration
+├── metadata.json                      # Application metadata & server-side Gemini capability declaration
+├── .env.example                       # Environment variable placeholders (no secrets)
+└── src/
+    ├── App.tsx                        # Workspace shell, lazy-loaded secondary routes, Firebase/local/demo auth & state orchestration
+    ├── firebase.ts                    # Firebase Auth + Firestore SDK initialization
+    ├── components/
+    │   ├── SplashScreen.tsx           # Opening C-bubble glass splash animation ("Personal Student Onboarding")
+    │   ├── WelcomeScreen.tsx          # First-time landing (Create My Profile, Sign In, Explore Demo Mode + CareerOS overview)
+    │   ├── CareerOSSection.tsx        # "How CareerPilot AI Solves CareerOS" 4-pillar & 7-stage visual breakdown
+    │   ├── OnboardingWizard.tsx       # 9-step personal student discovery & initial baseline builder
+    │   ├── DashboardView.tsx          # Dynamic readiness ring, 4 core pillars, daily execution, charts & CareerOS flow
+    │   ├── ProfileView.tsx            # Editable student profile, time availability & re-onboarding trigger
+    │   ├── AcademicsView.tsx          # Subject marks, SGPA/CGPA tracker & Previous vs Current semester comparison
+    │   ├── CodingTrackerView.tsx      # Manual coding stats, monthly velocity comparison & live GitHub Public API check
+    │   ├── SkillsView.tsx             # Skill inventory, proficiency levels & AI skill-gap prioritization
+    │   ├── ProjectsView.tsx           # Project portfolio, AI blueprint generator & "Improve My Project" analyzer
+    │   ├── CertificationsView.tsx     # Certifications, hackathons & verified-type achievement tracker
+    │   ├── PerformanceAnalysisView.tsx# 10-section AI Personal Performance Analyser with dataVersion staleness tracking
+    │   ├── RoadmapView.tsx            # Interactive 6-phase roadmap with milestone-to-skill progression sync
+    │   ├── DailyPlannerView.tsx       # Time-budgeted daily tasks, weekly goals, missed-task rescheduler & AI Weekly Review
+    │   ├── AgentView.tsx              # Grounded AI Career Assistant with live context inspector & module deep-links
+    │   ├── OpportunitiesView.tsx      # Opportunity Radar (explicitly labeled Demo vs Manual entries)
+    │   ├── TrackerView.tsx            # Application pipeline tracker synced from Opportunity Radar
+    │   ├── SettingsView.tsx           # Theme toggle, JSON export, Demo sandbox reset & permanent account deletion
+    │   ├── Charts.tsx                 # Accessible SVG ReadinessRing, WeeklyLearningChart & trend visuals
+    │   └── ui/
+    │       ├── BrandLogo.tsx          # Shared canonical C logo emblem
+    │       └── StateFeedback.tsx      # Skeletons, empty states & XSS-safe formatted text renderer
+    ├── data/demoData.ts               # Blank student factory + isolated Demo Mode sandbox dataset
+    ├── services/
+    │   ├── aiClient.ts                # AbortController-timed frontend client for /api/ai/* and /api/github/verify
+    │   ├── authService.ts             # PBKDF2-hashed local student accounts & recovery-code reset
+    │   ├── firebaseStorage.ts         # Cloud Firestore workspace & chat persistence (skipped in Demo Mode)
+    │   └── storageService.ts          # Sanitized workspace-scoped localStorage persistence & JSON export
+    ├── utils/
+    │   ├── careerActions.ts           # Interconnected state transitions (daily tasks -> logs/skills, milestones -> skills)
+    │   ├── careerIntelligence.ts      # Role blueprints, skill-gap engine, academic/coding Previous-vs-Current calculations
+    │   ├── careerMetrics.ts           # Computed dashboard readiness & buildCompactStudentContext(state)
+    │   └── security.ts                # Input validation, http/https URL sanitization, GitHub handle & prototype guards
+    └── tests/                         # Vitest unit, security, integration & full E2E student journey tests
 ```
 
 ---
 
-## 2. Installation & Local Setup
+## 3. Local Setup & Running the App
 
 ```bash
 # 1. Install dependencies
 npm install
 
-# 2. Configure environment variables (via AI Studio Secrets or local .env)
+# 2. Configure environment variables
 cp .env.example .env
-# Set GEMINI_API_KEY in .env or in AI Studio Settings > Secrets
+# Add GEMINI_API_KEY in .env (or AI Studio Settings > Secrets)
 
-# 3. Run development server (Express + Vite on port 3000)
+# 3. Start full-stack dev server (Express + Vite on port 3000)
 npm run dev
 ```
 
----
-
-## 3. Environment Variables
-
-Defined in `.env.example` (never commit `.env` or real keys):
-
 | Variable | Required | Where Used | Purpose |
 | --- | --- | --- | --- |
-| `GEMINI_API_KEY` | Yes | Server (`server.ts`) | Authenticates server-side `@google/genai` calls. Never exposed to the browser. |
-| `APP_URL` | Optional | Runtime | Public service URL for deployed environments. |
-| `PORT` | Optional | Server (`server.ts`) | Server bind port (defaults to `3000`). |
+| `GEMINI_API_KEY` | Yes (for AI endpoints) | Server (`server.ts`) | Authenticates server-side `@google/genai` calls (`gemini-4-hydrogen`). Never exposed to the browser. |
+| `PORT` | Optional | Server (`server.ts`) | Server port (defaults to `3000`). |
 
 ---
 
-## 4. API Integration (`server.ts`)
+## 4. Server-Side AI & Verification Endpoints (`server.ts`)
 
-All Gemini calls execute exclusively on the Express backend using `@google/genai` (`gemini-4-hydrogen`) with structured JSON schemas (`Type`) and automatic retry with exponential backoff:
+All AI endpoints enforce `512kb` payload caps, origin validation, sliding-window rate limiting (`25` req/min per session/IP with automatic bucket pruning), `30s` request timeouts, retry on transient upstream failures, and runtime schema normalization (`server/validation.ts`):
 
-- `GET /api/health` — Returns server readiness and whether `GEMINI_API_KEY` is configured (without exposing key values).
-- `POST /api/ai/career-assessment` — Evaluates 14-field profile + 10 assessment answers and returns 3 explained career paths.
-- `POST /api/ai/roadmap` — Generates an 8-phase personalized roadmap calibrated to experience, academic year, and daily hours.
-- `POST /api/ai/agent` — Context-aware Career Agent grounded in minimized live student OS progress.
-- `POST /api/ai/daily-plan` — Generates 4 daily tasks (`learning`, `exercise`, `project`, `career`) matching available study minutes.
-- `POST /api/ai/skill-gap-advice` — Prioritizes skill gaps and generates practice exercises.
-- `POST /api/ai/projects/recommend` & `POST /api/ai/projects/improve` — Tailored project blueprints & architectural reviews.
-- `POST /api/ai/identity/generate` — Resume, LinkedIn, GitHub, and portfolio guidance.
-- `POST /api/ai/interview/questions` & `POST /api/ai/interview/evaluate` — Role-specific mock interview Q&A evaluation.
+- `GET /api/health` — Server status and `GEMINI_API_KEY` configuration flag.
+- `POST /api/github/verify` — Strict GitHub username/URL validation + `12s` timeout read-only check against GitHub Public API.
+- `POST /api/ai/performance-analysis` — 10-section student performance report grounded in actual recorded data.
+- `POST /api/ai/roadmap` — Dynamic 6-phase personalized roadmap tailored to goal, skills, academics, and daily hours.
+- `POST /api/ai/agent` — Context-aware AI Career Assistant with validated `recommendedModule` allowlist.
+- `POST /api/ai/daily-plan` — 4-block daily schedule + weekly goals sized to the student's `dailyHours`.
+- `POST /api/ai/skill-gap-advice` — Sequenced skill prioritization and practice exercises.
+- `POST /api/ai/projects/recommend` & `POST /api/ai/projects/improve` — Custom project blueprints and engineering review.
+- `POST /api/ai/identity/generate` — Authentic resume/LinkedIn/GitHub/portfolio guidance.
 - `POST /api/ai/weekly-review` — Progress-grounded weekly career review.
 
 ---
 
-## 5. Testing & Quality Assurance
-
-Run the automated test suites, TypeScript compiler check, and production bundle build:
+## 5. Testing, Linting & Production Deployment
 
 ```bash
-# Run Vitest unit, integration, and security tests
+# Run unit, security, integration, and E2E student journey tests
 npm test
 
-# Run TypeScript static type checks
+# Run TypeScript type checking
 npm run lint
 
-# Build production bundle
-npm run build
-```
+# Lint Firestore security rules
+npx eslint firestore.rules
 
-See `walkthrough.md` for the complete Security Summary, PoC Verification traces, and QA Test Report.
-
----
-
-## 6. Deployment Instructions
-
-```bash
+# Build production client bundle & run Express server
 npm run build
 NODE_ENV=production npm start
 ```
 
-Deploy behind HTTPS (e.g., Cloud Run) with `GEMINI_API_KEY` injected via platform secret management.
-
 ---
 
-## 7. Security Considerations & Known Limitations
+## 6. Security Safeguards & Honest Limitations
 
 ### Implemented Safeguards
-- **Server-Side API Key Isolation**: `GEMINI_API_KEY` is accessed exclusively in `server.ts` via `process.env`.
-- **Rate Limiting & Payload Bounds**: Sliding-window rate limiting (25 AI requests/minute per client session/IP), `512kb` JSON body cap, origin header verification, and strict field length sanitization protect `/api/ai/*` endpoints.
-- **XSS & Unsafe URL Prevention**: All user-entered external links (GitHub repositories, opportunity URLs, application URLs) are validated with `sanitizeSafeUrl` to accept only `http:` and `https:` protocols, rejecting `javascript:`, `data:`, and malformed URLs on both input and render.
-- **Data Minimization & Privacy Controls**: AI prompts omit optional institution names and age ranges; users can switch sessions or permanently delete all personal data from browser storage in **Profile & Privacy**.
-- **Sanitized Server Errors**: Backend error handlers translate failures into safe user-facing messages without leaking stack traces or internal environment paths.
+- **Strict API Key Isolation**: `GEMINI_API_KEY` is read strictly on the backend in `server.ts`.
+- **Input & Output Validation**: Forms validate inputs client-side (`src/utils/security.ts`), external URLs allow only `http:` / `https:`, JSON loaders strip `__proto__`/`constructor`/`prototype`, and backend routes validate and normalize every AI response (`server/validation.ts`).
+- **Authentication & Data Isolation**: Firebase Auth + owner-only `firestore.rules`, PBKDF2-salted local accounts, and a completely isolated Demo Mode sandbox (`isDemoProfile: true`).
 
 ### Known Limitations
-- **Local Browser Persistence**: Without Firebase Auth / Firestore provisioned in this workspace, student state is isolated per browser session in `localStorage` rather than synced across multiple devices with server-side JWT verification.
-- **Sample Opportunity Data**: Because live external hackathon/job scraping APIs are not connected, pre-populated entries in Opportunity Radar are explicitly labeled `DEMO DATA`; students should add verified links manually.
-- **No Guaranteed Outcomes**: Career recommendations, readiness scores, and mock interview evaluations are educational decision-support tools and do not verify or guarantee actual internship or hiring outcomes.
-- **Browser E2E Tooling**: Headless Playwright browser binaries are not installed in this runtime; end-to-end flows are verified via automated Vitest integration suites, Vite builds, TypeScript checks, and live HTTP API checks.
+- **AI Requirement**: Live AI generation routes (`/api/ai/*`) require a configured `GEMINI_API_KEY` on the server; otherwise endpoints return HTTP `503` with a clear configuration message while manual tracking, deterministic skill-gap analysis, and local/cloud persistence continue working.
+- **External Platform Metrics**: GitHub verification queries public profile metadata via GitHub's unauthenticated public REST API (subject to GitHub's public rate limits); LeetCode, CodeChef, and Codeforces metrics are manually entered and labeled `Manually Entered`.
+- **Opportunity Radar**: Pre-loaded opportunities are explicitly tagged `DEMO DATA`; external job-board scraping APIs are not connected, though students can add verified external opportunities manually.
+- **Headless Browser Runtime**: End-to-end journeys are verified through automated Vitest state/service/API integration tests alongside live Vite/Express server verification rather than a headless Chromium binary in this container.

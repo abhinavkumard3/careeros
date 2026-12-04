@@ -12,25 +12,46 @@ export function setAiClientSessionHeader(sessionId: string): void {
   activeSessionHeader = sessionId || "guest";
 }
 
-async function postJson<T>(url: string, body: unknown): Promise<T> {
-  const res = await fetch(url, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "X-CareerPilot-Session": activeSessionHeader,
-    },
-    body: JSON.stringify(body),
-  });
+const CLIENT_TIMEOUT_MS = 35_000;
 
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    const errMsg =
-      typeof data?.error === "string" && data.error.trim().length > 0
-        ? data.error
-        : `Request failed with status ${res.status}`;
-    throw new Error(errMsg);
+async function postJson<T>(url: string, body: unknown): Promise<T> {
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), CLIENT_TIMEOUT_MS);
+
+  try {
+    const res = await fetch(url, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-CareerPilot-Session": activeSessionHeader,
+      },
+      body: JSON.stringify(body),
+      signal: controller.signal,
+    });
+
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const errMsg =
+        typeof data?.error === "string" && data.error.trim().length > 0
+          ? data.error
+          : `Request failed with status ${res.status}`;
+      throw new Error(errMsg);
+    }
+    return data as T;
+  } catch (err) {
+    if (
+      (err instanceof DOMException || err instanceof Error) &&
+      err.name === "AbortError"
+    ) {
+      throw new Error("The AI request timed out. Please check your connection and try again.");
+    }
+    if (err instanceof TypeError) {
+      throw new Error("Network error reaching CareerPilot AI server. Please retry.");
+    }
+    throw err;
+  } finally {
+    window.clearTimeout(timer);
   }
-  return data as T;
 }
 
 export async function checkAiHealth(): Promise<{
@@ -38,9 +59,15 @@ export async function checkAiHealth(): Promise<{
   aiConfigured: boolean;
   model: string;
 }> {
-  const res = await fetch("/api/health");
-  if (!res.ok) throw new Error("Unable to reach CareerPilot AI server.");
-  return res.json();
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), 10_000);
+  try {
+    const res = await fetch("/api/health", { signal: controller.signal });
+    if (!res.ok) throw new Error("Unable to reach CareerPilot AI server.");
+    return res.json();
+  } finally {
+    window.clearTimeout(timer);
+  }
 }
 
 export async function verifyGithubProfileAPI(

@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { RotateCcw, Save, ShieldCheck, User } from "lucide-react";
 import {
   EducationLevel,
@@ -49,9 +49,26 @@ export function ProfileView({
   const [form, setForm] = useState<StudentProfile>(profile);
   const [savedNotice, setSavedNotice] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const noticeTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    setForm(profile);
+  }, [profile]);
+
+  useEffect(() => {
+    return () => {
+      if (noticeTimerRef.current !== null) {
+        window.clearTimeout(noticeTimerRef.current);
+      }
+    };
+  }, []);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    const syncedDailyHours = Math.min(
+      16,
+      Math.max(0.5, Number(form.timeAvailability.dailyHours) || 2)
+    );
     const cleaned: StudentProfile = {
       ...form,
       name: sanitizeTextInput(form.name, 80),
@@ -66,10 +83,11 @@ export function ProfileView({
           ? sanitizeTextInput(form.customCareerGoal, 100)
           : sanitizeTextInput(form.careerGoal, 100),
       dreamJob: sanitizeTextInput(form.dreamJob || form.careerGoal, 120),
-      dailyHours: Math.min(
-        16,
-        Math.max(0.5, Number(form.timeAvailability.dailyHours) || 2)
-      ),
+      dailyHours: syncedDailyHours,
+      timeAvailability: {
+        ...form.timeAvailability,
+        dailyHours: syncedDailyHours,
+      },
     };
 
     const check = validateStudentProfileInput(cleaned);
@@ -81,7 +99,13 @@ export function ProfileView({
     setFormError(null);
     onSaveProfile(cleaned);
     setSavedNotice(true);
-    setTimeout(() => setSavedNotice(false), 2500);
+    if (noticeTimerRef.current !== null) {
+      window.clearTimeout(noticeTimerRef.current);
+    }
+    noticeTimerRef.current = window.setTimeout(() => {
+      setSavedNotice(false);
+      noticeTimerRef.current = null;
+    }, 2500);
   };
 
   return (

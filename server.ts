@@ -3,12 +3,26 @@ import express from "express";
 import path from "path";
 import { fileURLToPath } from "url";
 import { GoogleGenAI, Type, ThinkingLevel } from "@google/genai";
+import {
+  cleanServerString,
+  validateAndNormalizeAgentResponse,
+  validateAndNormalizeDailyPlanResponse,
+  validateAndNormalizeIdentityContent,
+  validateAndNormalizePerformanceReport,
+  validateAndNormalizeProjectImprovement,
+  validateAndNormalizeProjectRecommendations,
+  validateAndNormalizeRoadmapResponse,
+  validateAndNormalizeSkillGapAdvice,
+  validateAndNormalizeWeeklyReview,
+} from "./server/validation";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT) || 3000;
 const MODEL_NAME = "gemini-4-hydrogen";
+const AI_REQUEST_TIMEOUT_MS = 30_000;
+const GITHUB_FETCH_TIMEOUT_MS = 12_000;
 
 // Sliding-window rate limiting configuration to prevent unrestricted AI API consumption
 const RATE_LIMIT_WINDOW_MS = 60_000;
@@ -16,16 +30,22 @@ const RATE_LIMIT_MAX_REQUESTS = 25;
 const rateBuckets = new Map<string, number[]>();
 
 const ALLOWED_IDENTITY_MODES = new Set(["resume", "linkedin", "portfolio", "github"]);
-const CONTROL_CHARS_RE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g;
 const GITHUB_USERNAME_RE = /^[a-zA-Z0-9](?:[a-zA-Z0-9]|-(?=[a-zA-Z0-9])){0,38}$/;
 
-function cleanString(val: unknown, maxLen = 600): string {
-  if (typeof val !== "string") return "";
-  return val.replace(CONTROL_CHARS_RE, "").trim().slice(0, maxLen);
+function pruneRateBuckets(now: number): void {
+  if (rateBuckets.size < 250) return;
+  for (const [key, timestamps] of rateBuckets.entries()) {
+    const recent = timestamps.filter((t) => now - t < RATE_LIMIT_WINDOW_MS);
+    if (recent.length === 0) {
+      rateBuckets.delete(key);
+    } else {
+      rateBuckets.set(key, recent);
+    }
+  }
 }
 
 function getClientKey(req: express.Request): string {
-  const sessionHeader = cleanString(req.header("x-careerpilot-session"), 64);
+  const sessionHeader = cleanServerString(req.header("x-careerpilot-session"), 64);
   const ip = req.ip || req.socket.remoteAddress || "unknown";
   return `${ip}:${sessionHeader || "anon"}`;
 }
@@ -34,6 +54,7 @@ export function checkRateLimit(clientKey: string, now = Date.now()): {
   allowed: boolean;
   retryAfterSeconds: number;
 } {
+  pruneRateBuckets(now);
   const timestamps = rateBuckets.get(clientKey) ?? [];
   const recent = timestamps.filter((t) => now - t < RATE_LIMIT_WINDOW_MS);
   if (recent.length >= RATE_LIMIT_MAX_REQUESTS) {
@@ -65,13 +86,34 @@ function getAiClient(): GoogleGenAI {
   });
 }
 
+async function withTimeout<T>(
+  promise: Promise<T>,
+  timeoutMs = AI_REQUEST_TIMEOUT_MS
+): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error("AI_REQUEST_TIMEOUT")), timeoutMs);
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
 async function withRetry<T>(fn: () => Promise<T>, retries = 2): Promise<T> {
   let lastError: unknown;
   for (let attempt = 0; attempt <= retries; attempt++) {
     try {
-      return await fn();
+      return await withTimeout(fn());
     } catch (err: unknown) {
       lastError = err;
+      const msg = err instanceof Error ? err.message : "";
+      if (msg === "AI_REQUEST_TIMEOUT") {
+        throw err;
+      }
       const status =
         typeof err === "object" && err !== null && "status" in err
           ? Number((err as { status?: unknown }).status)
@@ -101,6 +143,14 @@ function formatAiError(err: unknown): { status: number; message: string; code: s
       code: "KEY_UNCONFIGURED",
       message:
         "AI service is not configured. Please add GEMINI_API_KEY in Settings > Secrets.",
+    };
+  }
+  if (raw === "AI_REQUEST_TIMEOUT") {
+    return {
+      status: 504,
+      code: "UPSTREAM_TIMEOUT",
+      message:
+        "The AI request took too long to respond. Please retry in a moment.",
     };
   }
   if (raw.includes("API_KEY_INVALID") || raw.includes("PERMISSION_DENIED") || status === 403) {
@@ -178,6 +228,7 @@ const REPORT_SECTION_SCHEMA = {
 };
 
 const app = express();
+app.set("trust proxy", 1);
 app.disable("x-powered-by");
 app.use(express.json({ limit: "512kb" }));
 
@@ -238,7 +289,7 @@ app.get("/api/health", (_req, res) => {
 // Read-only verified public GitHub API integration (strict username allowlist; no arbitrary URL fetching)
 app.post("/api/github/verify", async (req, res) => {
   try {
-    const rawUsername = cleanString((req.body ?? {}).username, 120);
+    const rawUsername = cleanServerString((req.body ?? {}).username, 120);
     let candidate = rawUsername;
     if (rawUsername.includes("github.com")) {
       try {
@@ -265,10 +316,16 @@ app.post("/api/github/verify", async (req, res) => {
     };
 
     const [userRes, reposRes] = await Promise.all([
-      fetch(`https://api.github.com/users/${encodeURIComponent(candidate)}`, { headers }),
+      fetch(`https://api.github.com/users/${encodeURIComponent(candidate)}`, {
+        headers,
+        signal: AbortSignal.timeout(GITHUB_FETCH_TIMEOUT_MS),
+      }),
       fetch(
         `https://api.github.com/users/${encodeURIComponent(candidate)}/repos?sort=updated&per_page=6`,
-        { headers }
+        {
+          headers,
+          signal: AbortSignal.timeout(GITHUB_FETCH_TIMEOUT_MS),
+        }
       ),
     ]);
 
@@ -303,11 +360,11 @@ app.post("/api/github/verify", async (req, res) => {
     const recentRepos = reposData.slice(0, 5).map((r) => {
       if (r.language) langSet.add(r.language);
       return {
-        name: cleanString(r.name, 100),
-        url: cleanString(r.html_url, 200),
-        language: cleanString(r.language ?? "Not specified", 40) || "Not specified",
+        name: cleanServerString(r.name, 100),
+        url: cleanServerString(r.html_url, 200),
+        language: cleanServerString(r.language ?? "Not specified", 40) || "Not specified",
         stars: Number(r.stargazers_count ?? 0),
-        updatedAt: cleanString(r.updated_at, 40).slice(0, 10),
+        updatedAt: cleanServerString(r.updated_at, 40).slice(0, 10),
       };
     });
 
@@ -392,8 +449,8 @@ STRICT GROUNDING RULES:
       })
     );
 
-    const parsed = safeJsonParse(response.text, "Empty response from performance analyser.");
-    res.json(parsed);
+    const parsed = safeJsonParse<unknown>(response.text, "Empty response from performance analyser.");
+    res.json(validateAndNormalizePerformanceReport(parsed));
   } catch (err) {
     const formatted = formatAiError(err);
     res.status(formatted.status).json({ error: formatted.message, code: formatted.code });
@@ -404,7 +461,7 @@ STRICT GROUNDING RULES:
 app.post("/api/ai/roadmap", async (req, res) => {
   try {
     const { profile, careerGoal, skills, coding, academics } = req.body ?? {};
-    const safeGoal = cleanString(careerGoal, 120);
+    const safeGoal = cleanServerString(careerGoal, 120);
     if (!profile || typeof profile !== "object" || safeGoal.length < 2) {
       res.status(400).json({ error: "Valid profile and career goal are required." });
       return;
@@ -415,8 +472,8 @@ app.post("/api/ai/roadmap", async (req, res) => {
     const prompt = `
 Generate a deeply personalized 6-phase career roadmap tailored strictly to THIS individual student.
 Target Career Goal: ${safeGoal}
-Education: ${cleanString(p.educationLevel, 60)} · Year: ${cleanString(p.academicYear, 60)} · Branch: ${cleanString(p.branch, 80)}
-Experience: ${cleanString(p.experienceLevel, 40)} · Daily hours: ${Number(p.dailyHours) || 2}
+Education: ${cleanServerString(p.educationLevel, 60)} · Year: ${cleanServerString(p.academicYear, 60)} · Branch: ${cleanServerString(p.branch, 80)}
+Experience: ${cleanServerString(p.experienceLevel, 40)} · Daily hours: ${Number(p.dailyHours) || 2}
 Learning Preference: ${JSON.stringify(p.learningPreferences ?? {})}
 Current Skills & Proficiencies: ${JSON.stringify(Array.isArray(skills) ? skills.slice(0, 30) : [])}
 Coding Summary: ${JSON.stringify(coding ?? {})}
@@ -492,8 +549,8 @@ IMPORTANT RULES:
       })
     );
 
-    const parsed = safeJsonParse(response.text, "Empty response from roadmap generator.");
-    res.json(parsed);
+    const parsed = safeJsonParse<unknown>(response.text, "Empty response from roadmap generator.");
+    res.json(validateAndNormalizeRoadmapResponse(parsed));
   } catch (err) {
     const formatted = formatAiError(err);
     res.status(formatted.status).json({ error: formatted.message, code: formatted.code });
@@ -504,7 +561,7 @@ IMPORTANT RULES:
 app.post("/api/ai/agent", async (req, res) => {
   try {
     const { message, history, studentContext } = req.body ?? {};
-    const safeMessage = cleanString(message, 1200);
+    const safeMessage = cleanServerString(message, 1200);
     if (!safeMessage || !studentContext || typeof studentContext !== "object") {
       res.status(400).json({ error: "A valid message and student context are required." });
       return;
@@ -515,7 +572,7 @@ app.post("/api/ai/agent", async (req, res) => {
     const conversationLines = recentHistory
       .map((m: { role?: unknown; content?: unknown }) => {
         const speaker = m?.role === "user" ? "Student" : "CareerPilot AI";
-        return `${speaker}: ${cleanString(m?.content, 800)}`;
+        return `${speaker}: ${cleanServerString(m?.content, 800)}`;
       })
       .join("\n");
 
@@ -551,8 +608,8 @@ ${safeMessage}
       })
     );
 
-    const parsed = safeJsonParse(response.text, "Empty response from AI Career Agent.");
-    res.json(parsed);
+    const parsed = safeJsonParse<unknown>(response.text, "Empty response from AI Career Agent.");
+    res.json(validateAndNormalizeAgentResponse(parsed));
   } catch (err) {
     const formatted = formatAiError(err);
     res.status(formatted.status).json({ error: formatted.message, code: formatted.code });
@@ -625,8 +682,8 @@ Requirements:
       })
     );
 
-    const parsed = safeJsonParse(response.text, "Empty response from daily plan generator.");
-    res.json(parsed);
+    const parsed = safeJsonParse<unknown>(response.text, "Empty response from daily plan generator.");
+    res.json(validateAndNormalizeDailyPlanResponse(parsed, dailyMinutes));
   } catch (err) {
     const formatted = formatAiError(err);
     res.status(formatted.status).json({ error: formatted.message, code: formatted.code });
@@ -637,7 +694,7 @@ Requirements:
 app.post("/api/ai/skill-gap-advice", async (req, res) => {
   try {
     const { profile, careerGoal, skills, targetSkillGaps } = req.body ?? {};
-    const safeGoal = cleanString(careerGoal, 120);
+    const safeGoal = cleanServerString(careerGoal, 120);
     if (!profile || typeof profile !== "object" || !safeGoal) {
       res.status(400).json({ error: "Profile and career goal are required." });
       return;
@@ -686,8 +743,8 @@ Explain which missing or low-proficiency skills to prioritize first, why they ma
       })
     );
 
-    const parsed = safeJsonParse(response.text, "Empty response from skill gap analyzer.");
-    res.json(parsed);
+    const parsed = safeJsonParse<unknown>(response.text, "Empty response from skill gap analyzer.");
+    res.json(validateAndNormalizeSkillGapAdvice(parsed));
   } catch (err) {
     const formatted = formatAiError(err);
     res.status(formatted.status).json({ error: formatted.message, code: formatted.code });
@@ -704,7 +761,7 @@ app.post("/api/ai/projects/recommend", async (req, res) => {
     }
 
     const ai = getAiClient();
-    const safeDiff = cleanString(difficulty, 60) || "Mixed (Beginner, Intermediate, Advanced)";
+    const safeDiff = cleanServerString(difficulty, 60) || "Mixed (Beginner, Intermediate, Advanced)";
     const prompt = `
 Recommend 3 practical software or domain projects tailored specifically to this student's current skills, skill gaps, learning preferences, and career goal.
 Requested difficulty filter: ${safeDiff}
@@ -747,8 +804,8 @@ Student Context: ${JSON.stringify(studentContext).slice(0, 5000)}
       })
     );
 
-    const parsed = safeJsonParse(response.text, "Empty response from project recommender.");
-    res.json(parsed);
+    const parsed = safeJsonParse<unknown>(response.text, "Empty response from project recommender.");
+    res.json(validateAndNormalizeProjectRecommendations(parsed));
   } catch (err) {
     const formatted = formatAiError(err);
     res.status(formatted.status).json({ error: formatted.message, code: formatted.code });
@@ -759,8 +816,8 @@ Student Context: ${JSON.stringify(studentContext).slice(0, 5000)}
 app.post("/api/ai/projects/improve", async (req, res) => {
   try {
     const { title, description, technologies, careerGoal, currentSkills } = req.body ?? {};
-    const safeTitle = cleanString(title, 160);
-    const safeDesc = cleanString(description, 2000);
+    const safeTitle = cleanServerString(title, 160);
+    const safeDesc = cleanServerString(description, 2000);
     if (!safeTitle || !safeDesc) {
       res.status(400).json({ error: "Project title and description are required." });
       return;
@@ -772,7 +829,7 @@ Analyze this student project and suggest concrete improvements to elevate code q
 Project Title: ${safeTitle}
 Description: ${safeDesc}
 Technologies: ${JSON.stringify(Array.isArray(technologies) ? technologies.slice(0, 15) : [])}
-Student Career Goal: ${cleanString(careerGoal, 100)}
+Student Career Goal: ${cleanServerString(careerGoal, 100)}
 Student Current Skills: ${JSON.stringify(Array.isArray(currentSkills) ? currentSkills.slice(0, 20) : [])}
 `;
 
@@ -799,8 +856,8 @@ Student Current Skills: ${JSON.stringify(Array.isArray(currentSkills) ? currentS
       })
     );
 
-    const parsed = safeJsonParse(response.text, "Empty response from project analyzer.");
-    res.json(parsed);
+    const parsed = safeJsonParse<unknown>(response.text, "Empty response from project analyzer.");
+    res.json(validateAndNormalizeProjectImprovement(parsed));
   } catch (err) {
     const formatted = formatAiError(err);
     res.status(formatted.status).json({ error: formatted.message, code: formatted.code });
@@ -811,7 +868,7 @@ Student Current Skills: ${JSON.stringify(Array.isArray(currentSkills) ? currentS
 app.post("/api/ai/identity/generate", async (req, res) => {
   try {
     const { mode, studentContext, targetRole, existingDraft } = req.body ?? {};
-    const safeMode = cleanString(mode, 20);
+    const safeMode = cleanServerString(mode, 20);
     if (!ALLOWED_IDENTITY_MODES.has(safeMode) || !studentContext || typeof studentContext !== "object") {
       res.status(400).json({ error: "Valid studio mode and student context are required." });
       return;
@@ -819,9 +876,9 @@ app.post("/api/ai/identity/generate", async (req, res) => {
 
     const ai = getAiClient();
     const prompt = `
-Generate authentic career content for mode "${safeMode}" targeting role "${cleanString(targetRole, 120) || "Software Developer"}".
+Generate authentic career content for mode "${safeMode}" targeting role "${cleanServerString(targetRole, 120) || "Software Developer"}".
 Student Context: ${JSON.stringify(studentContext).slice(0, 4500)}
-Optional Student Draft: ${cleanString(existingDraft, 2500) || "None provided"}
+Optional Student Draft: ${cleanServerString(existingDraft, 2500) || "None provided"}
 Never invent work experience, awards, or metrics absent from Student Context.
 `;
 
@@ -848,8 +905,8 @@ Never invent work experience, awards, or metrics absent from Student Context.
       })
     );
 
-    const parsed = safeJsonParse(response.text, "Empty response from identity generator.");
-    res.json(parsed);
+    const parsed = safeJsonParse<unknown>(response.text, "Empty response from identity generator.");
+    res.json(validateAndNormalizeIdentityContent(parsed));
   } catch (err) {
     const formatted = formatAiError(err);
     res.status(formatted.status).json({ error: formatted.message, code: formatted.code });
@@ -906,8 +963,8 @@ Actual Recorded Metrics: ${JSON.stringify(metrics).slice(0, 2500)}
       })
     );
 
-    const parsed = safeJsonParse(response.text, "Empty response from weekly review generator.");
-    res.json(parsed);
+    const parsed = safeJsonParse<unknown>(response.text, "Empty response from weekly review generator.");
+    res.json(validateAndNormalizeWeeklyReview(parsed));
   } catch (err) {
     const formatted = formatAiError(err);
     res.status(formatted.status).json({ error: formatted.message, code: formatted.code });

@@ -25,6 +25,7 @@ import {
   WeeklyLearningChart,
 } from "./Charts";
 import { EmptyStateCard } from "./ui/StateFeedback";
+import { CareerOSSection } from "./CareerOSSection";
 
 interface DashboardViewProps {
   state: CareerOSState;
@@ -632,6 +633,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </section>
         </div>
       </div>
+
+      <CareerOSSection compact />
     </div>
   );
 };

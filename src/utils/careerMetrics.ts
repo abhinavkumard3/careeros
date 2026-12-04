@@ -179,6 +179,7 @@ export function buildCompactStudentContext(state: CareerOSState) {
       strongestSubjects: metrics.academicMetrics.strongestSubjects,
       weakestSubjects: metrics.academicMetrics.weakestSubjects,
       semesterComparison: metrics.academicMetrics.semesterComparison,
+      previousVsCurrent: metrics.academicMetrics.previousVsCurrent,
     },
     coding: {
       hasRecordedData: metrics.codingMetrics.hasData,
@@ -189,6 +190,7 @@ export function buildCompactStudentContext(state: CareerOSState) {
       weeklyCodingHours: state.coding.weeklyCodingHours,
       programmingLanguages: state.coding.programmingLanguages,
       dsaTopicsCompleted: state.coding.dsaTopicsCompleted,
+      previousVsCurrent: metrics.codingMetrics.previousVsCurrent,
       githubUsername: state.coding.githubUsername,
       githubVerification: state.coding.githubVerification
         ? {

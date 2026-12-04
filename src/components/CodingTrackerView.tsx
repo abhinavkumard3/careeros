@@ -1,7 +1,8 @@
-import React, { useState } from "react";
-import { CheckCircle2, Code2, ExternalLink, Plus, RefreshCw } from "lucide-react";
+import React, { useEffect, useRef, useState } from "react";
+import { CheckCircle2, Code2, ExternalLink, Minus, Plus, RefreshCw, TrendingDown, TrendingUp } from "lucide-react";
 import { CodingProfileData } from "../types/career";
 import { verifyGithubProfileAPI } from "../services/aiClient";
+import { computeCodingMetrics } from "../utils/careerIntelligence";
 import { extractSafeGithubUsername, sanitizeSafeUrl, sanitizeTextInput } from "../utils/security";
 import { CodingMonthlyChart } from "./Charts";
 
@@ -43,6 +44,26 @@ export const CodingTrackerView: React.FC<CodingTrackerViewProps> = ({
   const [verifying, setVerifying] = useState(false);
   const [verifyFeedback, setVerifyFeedback] = useState<string | null>(null);
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
+  const savedTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    setLeetcode(coding.leetcodeSolved !== null ? String(coding.leetcodeSolved) : "");
+    setCodechef(coding.codechefRating !== null ? String(coding.codechefRating) : "");
+    setCodeforces(coding.codeforcesRating !== null ? String(coding.codeforcesRating) : "");
+    setContests(coding.contestsParticipated !== null ? String(coding.contestsParticipated) : "");
+    setWeeklyHours(coding.weeklyCodingHours !== null ? String(coding.weeklyCodingHours) : "");
+    setLanguages(coding.programmingLanguages.join(", "));
+    setDsaTopics(coding.dsaTopicsCompleted.join(", "));
+    setGithubInput(coding.githubUrl || coding.githubUsername);
+  }, [coding]);
+
+  useEffect(() => {
+    return () => {
+      if (savedTimerRef.current !== null) {
+        window.clearTimeout(savedTimerRef.current);
+      }
+    };
+  }, []);
 
   const parseOpt = (val: string): number | null => {
     if (!val.trim()) return null;
@@ -76,6 +97,13 @@ export const CodingTrackerView: React.FC<CodingTrackerViewProps> = ({
       lastManualUpdate: new Date().toISOString().slice(0, 10),
     });
     setSavedMsg("Manual coding metrics updated.");
+    if (savedTimerRef.current !== null) {
+      window.clearTimeout(savedTimerRef.current);
+    }
+    savedTimerRef.current = window.setTimeout(() => {
+      setSavedMsg(null);
+      savedTimerRef.current = null;
+    }, 3000);
   };
 
   const handleVerifyGithub = async () => {
@@ -126,6 +154,7 @@ export const CodingTrackerView: React.FC<CodingTrackerViewProps> = ({
   const safeVerifiedProfileHref = coding.githubVerification
     ? sanitizeSafeUrl(coding.githubVerification.profileUrl)
     : null;
+  const codingMetrics = computeCodingMetrics(coding);
 
   return (
     <div className="space-y-6">
@@ -307,16 +336,50 @@ export const CodingTrackerView: React.FC<CodingTrackerViewProps> = ({
             Monthly Coding Progress
           </h2>
           <form onSubmit={handleAddMonthlyLog} className="flex flex-wrap items-center gap-2">
-            <input value={monthLabel} onChange={(e) => setMonthLabel(e.target.value)} placeholder="Month (e.g. Dec)" className="w-24 px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 text-xs" />
-            <input type="number" min={0} value={monthSolved} onChange={(e) => setMonthSolved(e.target.value)} placeholder="Solved" className="w-20 px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 text-xs font-mono-num" />
-            <input type="number" min={0} value={monthHours} onChange={(e) => setMonthHours(e.target.value)} placeholder="Hours" className="w-20 px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 text-xs font-mono-num" />
-            <input type="number" min={0} value={monthContests} onChange={(e) => setMonthContests(e.target.value)} placeholder="Contests" className="w-20 px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 text-xs font-mono-num" />
+            <input aria-label="Month label" value={monthLabel} onChange={(e) => setMonthLabel(e.target.value)} placeholder="Month (e.g. Dec)" className="w-24 px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 text-xs" />
+            <input aria-label="Problems solved" type="number" min={0} value={monthSolved} onChange={(e) => setMonthSolved(e.target.value)} placeholder="Solved" className="w-20 px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 text-xs font-mono-num" />
+            <input aria-label="Coding hours" type="number" min={0} step="0.5" value={monthHours} onChange={(e) => setMonthHours(e.target.value)} placeholder="Hours" className="w-20 px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 text-xs font-mono-num" />
+            <input aria-label="Contests count" type="number" min={0} value={monthContests} onChange={(e) => setMonthContests(e.target.value)} placeholder="Contests" className="w-20 px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 text-xs font-mono-num" />
             <button type="submit" className="px-3 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-medium inline-flex items-center gap-1">
               <Plus className="w-3.5 h-3.5" aria-hidden="true" />
               Log Month
             </button>
           </form>
         </div>
+
+        <div className="p-3 rounded-lg bg-slate-50 dark:bg-[#070B14] border border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs">
+          {codingMetrics.previousVsCurrent ? (
+            <>
+              <div className="flex items-center gap-2">
+                {codingMetrics.previousVsCurrent.problemsDelta > 0 ? (
+                  <TrendingUp className="w-4 h-4 text-emerald-500 shrink-0" aria-hidden="true" />
+                ) : codingMetrics.previousVsCurrent.problemsDelta < 0 ? (
+                  <TrendingDown className="w-4 h-4 text-rose-500 shrink-0" aria-hidden="true" />
+                ) : (
+                  <Minus className="w-4 h-4 text-slate-400 shrink-0" aria-hidden="true" />
+                )}
+                <span className="text-slate-700 dark:text-slate-300">
+                  <strong className="text-slate-900 dark:text-white">
+                    Previous vs Current Month:
+                  </strong>{" "}
+                  {codingMetrics.previousVsCurrent.previousMonth} ({codingMetrics.previousVsCurrent.previousSolved} solved) →{" "}
+                  {codingMetrics.previousVsCurrent.currentMonth} ({codingMetrics.previousVsCurrent.currentSolved} solved)
+                </span>
+              </div>
+              <span className="font-mono-num font-semibold text-blue-600 dark:text-cyan-300">
+                {codingMetrics.previousVsCurrent.problemsDelta >= 0 ? "+" : ""}
+                {codingMetrics.previousVsCurrent.problemsDelta} problems ·{" "}
+                {codingMetrics.previousVsCurrent.hoursDelta >= 0 ? "+" : ""}
+                {codingMetrics.previousVsCurrent.hoursDelta} hrs
+              </span>
+            </>
+          ) : (
+            <span className="text-slate-500 dark:text-slate-400">
+              Log at least 2 months of coding progress to compare previous vs current problem-solving velocity.
+            </span>
+          )}
+        </div>
+
         <CodingMonthlyChart history={coding.monthlyHistory} />
       </div>
     </div>

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 import { onAuthStateChanged, User as FirebaseUser } from "firebase/auth";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import {
@@ -75,24 +75,54 @@ import {
 } from "./utils/careerActions";
 import { PROFICIENCY_SCORE } from "./utils/careerIntelligence";
 import { SplashScreen } from "./components/SplashScreen";
+import { BrandLogo } from "./components/ui/BrandLogo";
 import { WorkspaceInitSkeleton } from "./components/ui/StateFeedback";
 import { WelcomeScreen } from "./components/WelcomeScreen";
 import { OnboardingWizard } from "./components/OnboardingWizard";
 import { DashboardView } from "./components/DashboardView";
-import { ProfileView } from "./components/ProfileView";
-import { AcademicsView } from "./components/AcademicsView";
-import { CodingTrackerView } from "./components/CodingTrackerView";
-import { SkillsView } from "./components/SkillsView";
-import { ProjectsView } from "./components/ProjectsView";
-import { CertificationsView } from "./components/CertificationsView";
-import { PerformanceAnalysisView } from "./components/PerformanceAnalysisView";
-import { RoadmapView } from "./components/RoadmapView";
-import { DailyPlannerView } from "./components/DailyPlannerView";
-import { AgentView } from "./components/AgentView";
-import { SettingsView } from "./components/SettingsView";
-import { OpportunitiesView } from "./components/OpportunitiesView";
-import { TrackerView } from "./components/TrackerView";
 import { ErrorBoundary } from "./components/ErrorBoundary";
+
+const ProfileView = lazy(() =>
+  import("./components/ProfileView").then((m) => ({ default: m.ProfileView }))
+);
+const AcademicsView = lazy(() =>
+  import("./components/AcademicsView").then((m) => ({ default: m.AcademicsView }))
+);
+const CodingTrackerView = lazy(() =>
+  import("./components/CodingTrackerView").then((m) => ({ default: m.CodingTrackerView }))
+);
+const SkillsView = lazy(() =>
+  import("./components/SkillsView").then((m) => ({ default: m.SkillsView }))
+);
+const ProjectsView = lazy(() =>
+  import("./components/ProjectsView").then((m) => ({ default: m.ProjectsView }))
+);
+const CertificationsView = lazy(() =>
+  import("./components/CertificationsView").then((m) => ({ default: m.CertificationsView }))
+);
+const PerformanceAnalysisView = lazy(() =>
+  import("./components/PerformanceAnalysisView").then((m) => ({
+    default: m.PerformanceAnalysisView,
+  }))
+);
+const RoadmapView = lazy(() =>
+  import("./components/RoadmapView").then((m) => ({ default: m.RoadmapView }))
+);
+const DailyPlannerView = lazy(() =>
+  import("./components/DailyPlannerView").then((m) => ({ default: m.DailyPlannerView }))
+);
+const AgentView = lazy(() =>
+  import("./components/AgentView").then((m) => ({ default: m.AgentView }))
+);
+const SettingsView = lazy(() =>
+  import("./components/SettingsView").then((m) => ({ default: m.SettingsView }))
+);
+const OpportunitiesView = lazy(() =>
+  import("./components/OpportunitiesView").then((m) => ({ default: m.OpportunitiesView }))
+);
+const TrackerView = lazy(() =>
+  import("./components/TrackerView").then((m) => ({ default: m.TrackerView }))
+);
 
 interface NavItem {
   id: ModuleId;
@@ -149,6 +179,7 @@ export function App() {
 
   const skipNextCloudSaveRef = useRef(false);
   const cloudReadyRef = useRef(false);
+  const toastTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     if (typeof document !== "undefined") {
@@ -156,6 +187,16 @@ export function App() {
     }
     saveTheme(theme);
   }, [theme]);
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setMobileMenuOpen(false);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, []);
 
   useEffect(() => {
     setAiClientSessionHeader(
@@ -270,9 +311,23 @@ export function App() {
     }
   }, [state, session, firebaseUser]);
 
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+    };
+  }, []);
+
   const showToast = (msg: string) => {
     setToast(msg);
-    window.setTimeout(() => setToast(null), 3000);
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = window.setTimeout(() => {
+      setToast(null);
+      toastTimerRef.current = null;
+    }, 3000);
   };
 
   const toggleTheme = () => {
@@ -542,16 +597,7 @@ export function App() {
           {/* Desktop Sidebar */}
           <aside className="hidden lg:flex w-64 shrink-0 flex-col bg-white dark:bg-[#0A101E] border-r border-slate-200 dark:border-slate-800/80">
             <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-blue-600 via-violet-600 to-cyan-500 flex items-center justify-center text-white shadow-sm shrink-0">
-                <svg viewBox="0 0 64 64" className="w-5 h-5" fill="none" aria-hidden="true">
-                  <path
-                    d="M44.5 21.2C41.4 17.7 36.9 15.5 31.8 15.5C22.4 15.5 15 22.9 15 32C15 41.1 22.4 48.5 31.8 48.5C37 48.5 41.6 46.2 44.7 42.6"
-                    stroke="#FFFFFF"
-                    strokeWidth="7"
-                    strokeLinecap="round"
-                  />
-                </svg>
-              </div>
+              <BrandLogo size="sm" />
               <div className="min-w-0">
                 <div className="font-display text-sm font-bold text-slate-950 dark:text-white leading-tight truncate">
                   CareerPilot AI
@@ -691,13 +737,18 @@ export function App() {
                   exit={{ opacity: 0 }}
                   transition={{ duration: 0.16 }}
                   className="lg:hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex"
+                  onClick={() => setMobileMenuOpen(false)}
                 >
                   <motion.div
+                    role="dialog"
+                    aria-modal="true"
+                    aria-label="Mobile navigation menu"
                     initial={{ x: -24 }}
                     animate={{ x: 0 }}
                     exit={{ x: -24 }}
                     transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
                     className="w-72 max-w-[85vw] bg-white dark:bg-[#0A101E] h-full p-4 flex flex-col border-r border-slate-200 dark:border-slate-800"
+                    onClick={(e) => e.stopPropagation()}
                   >
                     <div className="flex items-center justify-between pb-3 mb-3 border-b border-slate-200 dark:border-slate-800">
                       <span className="font-display text-sm font-bold text-slate-950 dark:text-white">
@@ -734,7 +785,6 @@ export function App() {
                       })}
                     </div>
                   </motion.div>
-                  <div className="flex-1" onClick={() => setMobileMenuOpen(false)} />
                 </motion.div>
               )}
             </AnimatePresence>
@@ -749,6 +799,7 @@ export function App() {
                   exit={{ opacity: 0, y: -4 }}
                   transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
                 >
+                  <Suspense fallback={<WorkspaceInitSkeleton />}>
               {activeModule === "dashboard" && (
                 <DashboardView
                   state={state}
@@ -1162,6 +1213,7 @@ export function App() {
                   onDeleteAccount={handleDeleteAccount}
                 />
               )}
+                  </Suspense>
                 </motion.div>
               </AnimatePresence>
             </main>

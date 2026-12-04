@@ -71,10 +71,19 @@ export function AgentView({
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [showMobileContext, setShowMobileContext] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
+  const copyTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [state.agentMessages.length, isSending]);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
 
   const sendPrompt = async (textOverride?: string) => {
     const query = (textOverride ?? input).trim();
@@ -117,7 +126,13 @@ export function AgentView({
     try {
       await navigator.clipboard.writeText(text);
       setCopiedId(id);
-      window.setTimeout(() => setCopiedId((prev) => (prev === id ? null : prev)), 1800);
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+      copyTimerRef.current = window.setTimeout(() => {
+        setCopiedId((prev) => (prev === id ? null : prev));
+        copyTimerRef.current = null;
+      }, 1800);
     } catch {
       // Clipboard unavailable in restricted browser context
     }

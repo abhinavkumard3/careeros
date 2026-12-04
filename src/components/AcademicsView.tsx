@@ -1,5 +1,5 @@
-import React, { useState } from "react";
-import { BookOpen, Plus, Trash2 } from "lucide-react";
+import React, { useEffect, useState } from "react";
+import { BookOpen, Minus, Plus, Trash2, TrendingDown, TrendingUp } from "lucide-react";
 import {
   AcademicDataState,
   SemesterSummaryRecord,
@@ -51,6 +51,15 @@ export const AcademicsView: React.FC<AcademicsViewProps> = ({
   );
   const [semExamDate, setSemExamDate] = useState(new Date().toISOString().slice(0, 10));
   const [semNotes, setSemNotes] = useState("");
+
+  useEffect(() => {
+    setCurrentCgpaInput(
+      academics.currentCgpa !== null ? String(academics.currentCgpa) : ""
+    );
+    setTargetCgpaInput(
+      academics.targetCgpa !== null ? String(academics.targetCgpa) : ""
+    );
+  }, [academics.currentCgpa, academics.targetCgpa]);
 
   const handleAddSubject = (e: React.FormEvent) => {
     e.preventDefault();
@@ -177,6 +186,56 @@ export const AcademicsView: React.FC<AcademicsViewProps> = ({
               : "Data not available"}
           </div>
         </div>
+      </div>
+
+      {/* Previous vs Current Semester Comparison */}
+      <div className="rounded-xl bg-white dark:bg-[#0D1424] border border-slate-200 dark:border-slate-800 p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
+        {academicMetrics.previousVsCurrent ? (
+          <>
+            <div className="flex items-center gap-2.5">
+              {academicMetrics.previousVsCurrent.delta > 0 ? (
+                <TrendingUp className="w-4 h-4 text-emerald-500 shrink-0" aria-hidden="true" />
+              ) : academicMetrics.previousVsCurrent.delta < 0 ? (
+                <TrendingDown className="w-4 h-4 text-rose-500 shrink-0" aria-hidden="true" />
+              ) : (
+                <Minus className="w-4 h-4 text-slate-400 shrink-0" aria-hidden="true" />
+              )}
+              <div>
+                <span className="font-semibold text-slate-900 dark:text-white">
+                  Previous vs Current Academic Trend ({academicMetrics.previousVsCurrent.metricType}):
+                </span>{" "}
+                <span className="text-slate-600 dark:text-slate-300 font-mono-num">
+                  {academicMetrics.previousVsCurrent.previousLabel}:{" "}
+                  {academicMetrics.previousVsCurrent.previousValue}
+                  {academicMetrics.previousVsCurrent.metricType === "Percentage" ? "%" : ""} →{" "}
+                  {academicMetrics.previousVsCurrent.currentLabel}:{" "}
+                  {academicMetrics.previousVsCurrent.currentValue}
+                  {academicMetrics.previousVsCurrent.metricType === "Percentage" ? "%" : ""}
+                </span>
+              </div>
+            </div>
+            <span
+              className={`font-mono-num font-semibold px-2.5 py-1 rounded-md ${
+                academicMetrics.previousVsCurrent.delta > 0
+                  ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-300"
+                  : academicMetrics.previousVsCurrent.delta < 0
+                    ? "bg-rose-500/10 text-rose-600 dark:text-rose-300"
+                    : "bg-slate-500/10 text-slate-600 dark:text-slate-300"
+              }`}
+            >
+              {academicMetrics.previousVsCurrent.delta > 0 ? "+" : ""}
+              {academicMetrics.previousVsCurrent.delta}
+              {academicMetrics.previousVsCurrent.metricType === "Percentage" ? "%" : " SGPA"}
+            </span>
+          </>
+        ) : (
+          <div className="text-slate-500 dark:text-slate-400">
+            <span className="font-semibold text-slate-700 dark:text-slate-200">
+              Previous vs Current Comparison:
+            </span>{" "}
+            Record marks or SGPA across at least 2 semesters to view real semester-over-semester performance change.
+          </div>
+        )}
       </div>
 
       {/* Add Subject Marks + Semester SGPA Forms */}

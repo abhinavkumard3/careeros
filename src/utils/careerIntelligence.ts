@@ -683,6 +683,14 @@ export interface AcademicComputedMetrics {
   weakestSubjects: { name: string; percentage: number; semester: string }[];
   semesterComparison: { semester: string; averagePct: number; sgpa: number | null }[];
   latestCgpa: number | null;
+  previousVsCurrent: {
+    previousLabel: string;
+    currentLabel: string;
+    metricType: "SGPA" | "Percentage";
+    previousValue: number;
+    currentValue: number;
+    delta: number;
+  } | null;
 }
 
 export function computeAcademicMetrics(academics: AcademicDataState): AcademicComputedMetrics {
@@ -701,6 +709,7 @@ export function computeAcademicMetrics(academics: AcademicDataState): AcademicCo
       weakestSubjects: [],
       semesterComparison: [],
       latestCgpa: null,
+      previousVsCurrent: null,
     };
   }
 
@@ -752,6 +761,35 @@ export function computeAcademicMetrics(academics: AcademicDataState): AcademicCo
     [...semesters].reverse().find((s) => s.cgpa !== null)?.cgpa ??
     null;
 
+  let previousVsCurrent: AcademicComputedMetrics["previousVsCurrent"] = null;
+  const sgpaSeries = semesterComparison.filter(
+    (s): s is { semester: string; averagePct: number; sgpa: number } => s.sgpa !== null
+  );
+  const pctSeries = semesterComparison.filter((s) => s.averagePct > 0);
+  if (sgpaSeries.length >= 2) {
+    const prev = sgpaSeries[sgpaSeries.length - 2];
+    const curr = sgpaSeries[sgpaSeries.length - 1];
+    previousVsCurrent = {
+      previousLabel: prev.semester,
+      currentLabel: curr.semester,
+      metricType: "SGPA",
+      previousValue: prev.sgpa,
+      currentValue: curr.sgpa,
+      delta: Number((curr.sgpa - prev.sgpa).toFixed(2)),
+    };
+  } else if (pctSeries.length >= 2) {
+    const prev = pctSeries[pctSeries.length - 2];
+    const curr = pctSeries[pctSeries.length - 1];
+    previousVsCurrent = {
+      previousLabel: prev.semester,
+      currentLabel: curr.semester,
+      metricType: "Percentage",
+      previousValue: prev.averagePct,
+      currentValue: curr.averagePct,
+      delta: Number((curr.averagePct - prev.averagePct).toFixed(1)),
+    };
+  }
+
   return {
     hasData: true,
     subjectCount: subjects.length,
@@ -761,6 +799,7 @@ export function computeAcademicMetrics(academics: AcademicDataState): AcademicCo
     weakestSubjects,
     semesterComparison,
     latestCgpa,
+    previousVsCurrent,
   };
 }
 
@@ -774,6 +813,14 @@ export interface CodingComputedMetrics {
   dsaTopicCount: number;
   languageCount: number;
   githubVerified: boolean;
+  previousVsCurrent: {
+    previousMonth: string;
+    currentMonth: string;
+    problemsDelta: number;
+    hoursDelta: number;
+    previousSolved: number;
+    currentSolved: number;
+  } | null;
 }
 
 export function computeCodingMetrics(coding: CodingProfileData): CodingComputedMetrics {
@@ -788,6 +835,21 @@ export function computeCodingMetrics(coding: CodingProfileData): CodingComputedM
     coding.dsaTopicsCompleted.length > 0 ||
     Boolean(coding.githubUsername) ||
     coding.monthlyHistory.length > 0;
+
+  let previousVsCurrent: CodingComputedMetrics["previousVsCurrent"] = null;
+  if (coding.monthlyHistory.length >= 2) {
+    const prev = coding.monthlyHistory[coding.monthlyHistory.length - 2];
+    const curr = coding.monthlyHistory[coding.monthlyHistory.length - 1];
+    previousVsCurrent = {
+      previousMonth: prev.month,
+      currentMonth: curr.month,
+      problemsDelta: curr.problemsSolved - prev.problemsSolved,
+      hoursDelta: Number((curr.codingHours - prev.codingHours).toFixed(1)),
+      previousSolved: prev.problemsSolved,
+      currentSolved: curr.problemsSolved,
+    };
+  }
+
   return {
     hasData: hasNumeric || hasLists || Boolean(coding.githubVerification),
     leetcodeSolved: coding.leetcodeSolved,
@@ -798,6 +860,7 @@ export function computeCodingMetrics(coding: CodingProfileData): CodingComputedM
     dsaTopicCount: coding.dsaTopicsCompleted.length,
     languageCount: coding.programmingLanguages.length,
     githubVerified: Boolean(coding.githubVerification),
+    previousVsCurrent,
   };
 }
 

@@ -38,6 +38,8 @@ export function proficiencyForPct(pct: number): ProficiencyLevel {
   return "Not Learned";
 }
 
+const WEEKDAY_LABELS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
+
 export function toggleDailyTaskState(
   prev: CareerOSState,
   taskId: string
@@ -46,8 +48,15 @@ export function toggleDailyTaskState(
   if (!target) return prev;
   const nextCompleted = !target.completed;
   const hoursDelta = Number((target.estimatedMinutes / 60).toFixed(2));
+  const todayDayLabel = WEEKDAY_LABELS[new Date().getDay()];
+  const hasTodayLog = prev.weeklyLogs.some((log) => log.day === todayDayLabel);
+  const todayDateStr = new Date().toISOString().slice(0, 10);
+
   const updatedLogs = prev.weeklyLogs.map((log, idx) => {
-    if (idx !== prev.weeklyLogs.length - 1) return log;
+    const isTargetLog = hasTodayLog
+      ? log.day === todayDayLabel
+      : idx === prev.weeklyLogs.length - 1;
+    if (!isTargetLog) return log;
     return {
       ...log,
       hours: Math.max(
@@ -58,6 +67,28 @@ export function toggleDailyTaskState(
     };
   });
 
+  const shouldSyncSkill =
+    Boolean(target.relatedSkill.trim()) &&
+    (target.category === "learning" ||
+      target.category === "exercise" ||
+      target.category === "project");
+
+  const updatedSkills = shouldSyncSkill
+    ? prev.skills.map((sk) => {
+        if (!skillsMatch(sk.name, target.relatedSkill)) return sk;
+        const nextPct = Math.max(
+          0,
+          Math.min(100, sk.progressPct + (nextCompleted ? 5 : -5))
+        );
+        return {
+          ...sk,
+          progressPct: nextPct,
+          proficiency: proficiencyForPct(nextPct),
+          lastUpdated: todayDateStr,
+        };
+      })
+    : prev.skills;
+
   return {
     ...prev,
     ...bumpVersion(prev),
@@ -65,6 +96,7 @@ export function toggleDailyTaskState(
       t.id === taskId ? { ...t, completed: nextCompleted, missed: false } : t
     ),
     weeklyLogs: updatedLogs,
+    skills: updatedSkills,
     streakDays: nextCompleted ? Math.max(1, prev.streakDays) : prev.streakDays,
   };
 }
