@@ -1,5 +1,6 @@
 import "dotenv/config";
 import express from "express";
+import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 import { GoogleGenAI, Type, ThinkingLevel } from "@google/genai";
@@ -14,7 +15,7 @@ import {
   validateAndNormalizeRoadmapResponse,
   validateAndNormalizeSkillGapAdvice,
   validateAndNormalizeWeeklyReview,
-} from "./server/validation";
+} from "./server/validation.ts";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -972,19 +973,21 @@ Actual Recorded Metrics: ${JSON.stringify(metrics).slice(0, 2500)}
 });
 
 async function startServer() {
-  if (process.env.NODE_ENV !== "production") {
+  const distPath = path.resolve(__dirname, "dist");
+  const isProd = process.env.NODE_ENV === "production" || fs.existsSync(distPath);
+
+  if (isProd) {
+    app.use(express.static(distPath));
+    app.get("*", (_req, res) => {
+      res.sendFile(path.join(distPath, "index.html"));
+    });
+  } else {
     const { createServer: createViteServer } = await import("vite");
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: "spa",
     });
     app.use(vite.middlewares);
-  } else {
-    const distPath = path.resolve(__dirname, "dist");
-    app.use(express.static(distPath));
-    app.get("/{*path}", (_req, res) => {
-      res.sendFile(path.join(distPath, "index.html"));
-    });
   }
 
   app.listen(PORT, "0.0.0.0", () => {
@@ -992,6 +995,11 @@ async function startServer() {
   });
 }
 
-if (process.env.NODE_ENV !== "test") {
+const isTestEnv =
+  process.env.NODE_ENV === "test" ||
+  process.env.VITEST === "true" ||
+  typeof (globalThis as unknown as { it?: unknown }).it === "function";
+
+if (!isTestEnv) {
   startServer();
 }
